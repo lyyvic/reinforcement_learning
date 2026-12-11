@@ -8,44 +8,7 @@ from gym_trading_env.wrapper import DiscreteActionsWrapper
 import numpy as np
 from sb3_contrib import QRDQN
 import wandb
-
-
-# --- 1. Prétraitement QRDQN V1 : 5 features moyen terme universelles ---
-def preprocess_qrdqn_v1(df):
-    df = df.sort_index().dropna().drop_duplicates()
-
-    ret_1 = np.log(df["close"] / df["close"].shift(1))
-    ret_24 = np.log(df["close"] / df["close"].shift(24))
-    ret_168 = np.log(df["close"] / df["close"].shift(168))
-
-    vol_24 = ret_1.rolling(24).std() + 1e-8
-    vol_168 = ret_1.rolling(168).std() + 1e-8
-
-    # 1) Momentum journalier (24h) normalisé par la volatilité
-    df["feature_z_ret_24"] = (ret_24 / (vol_24 * np.sqrt(24))).clip(-5.0, 5.0)
-
-    # 2) Momentum hebdomadaire (168h) normalisé par la volatilité
-    df["feature_z_ret_168"] = (ret_168 / (vol_24 * np.sqrt(168))).clip(-5.0, 5.0)
-
-    # 3) Régime de tendance moyen/long terme (EMA 48h vs EMA 336h)
-    ema_48 = df["close"].ewm(span=48, adjust=False).mean()
-    ema_336 = df["close"].ewm(span=336, adjust=False).mean()
-    df["feature_trend_regime"] = (
-        (ema_48 - ema_336) / (ema_336 * vol_24 * np.sqrt(48))
-    ).clip(-5.0, 5.0)
-
-    # 4) RSI moyen terme (24h) centré dans [-1, 1]
-    delta = df["close"].diff()
-    gain = delta.clip(lower=0.0).ewm(alpha=1 / 24, adjust=False).mean()
-    loss = (-delta.clip(upper=0.0)).ewm(alpha=1 / 24, adjust=False).mean()
-    rs = gain / (loss + 1e-8)
-    rsi_24 = 100.0 - (100.0 / (1.0 + rs))
-    df["feature_rsi_24"] = ((rsi_24 - 50.0) / 50.0).clip(-1.0, 1.0)
-
-    # 5) Régime de volatilité (court terme 24h vs hebdomadaire 168h)
-    df["feature_vol_ratio"] = (vol_24 / vol_168).clip(0.0, 5.0)
-
-    return df.dropna()
+from src.preprocess_qrdqn import preprocess
 
 
 # --- 2. État dynamique du portefeuille ---
@@ -76,7 +39,7 @@ def make_trading_env(
     base_env = gym.make(
         "MultiDatasetTradingEnv",
         dataset_dir=dataset_dir,
-        preprocess=preprocess_qrdqn_v1,
+        preprocess=preprocess,
         dynamic_feature_functions=DYNAMIC_FEATURES,
         windows=None,
         max_episode_duration=max_episode_duration,
@@ -95,7 +58,7 @@ if __name__ == "__main__":
     os.makedirs("models", exist_ok=True)
 
     POSITIONS = [0.0, 0.5, 1.0, 1.5]
-    TOTAL_TIMESTEPS = 600_000
+    TOTAL_TIMESTEPS = 800_000
     TRAIN_WINDOWS = 1500
     SEED = 42
 
@@ -115,7 +78,7 @@ if __name__ == "__main__":
         "buffer_size": 300_000,
         "learning_starts": 10_000,
         "batch_size": 256,
-        "gamma": 0.99,
+        "gamma": 0.995,
         "learning_rate": 1e-4,
         "target_update_interval": 2000,
         "exploration_fraction": 0.25,
@@ -125,7 +88,7 @@ if __name__ == "__main__":
 
     run = wandb.init(
         project="MLLT-Reinforcement-learning-S9-CPE",
-        name="qrdqn-v1-midterm-nopenalty",
+        name="qrdqn-v1-800k-gamma-0995",
         config=config,
     )
 
@@ -145,7 +108,7 @@ if __name__ == "__main__":
         learning_starts=10_000,
         batch_size=256,
         tau=1.0,
-        gamma=0.99,
+        gamma=0.995,
         train_freq=4,
         gradient_steps=1,
         target_update_interval=2000,
@@ -159,7 +122,7 @@ if __name__ == "__main__":
     )
 
     model.learn(total_timesteps=TOTAL_TIMESTEPS)
-    model.save("models/qrdqn_v1_midterm_nopenalty")
+    model.save("models/qrdqn_v1_800k_gamma_0995")
 
     env_train.close()
     wandb.finish()
