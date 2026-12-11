@@ -6,8 +6,9 @@ from gym_trading_env.wrapper import DiscreteActionsWrapper
 import numpy as np
 import pandas as pd
 from stable_baselines3 import DQN
+from preprocess_qrdqn import preprocess
 
-from agent_DQN_1 import DYNAMIC_FEATURES, preprocess_dqn_v1
+from agent_DQN_1 import DYNAMIC_FEATURES
 
 POSITIONS = [0.0, 0.5, 1.0, 1.5]
 model = DQN.load("models/dqn_v1_midterm_full_datasets")
@@ -17,7 +18,7 @@ results = []
 for path in sorted(glob.glob("data/*.pkl")):
     asset_name = os.path.basename(path)
     df_raw = pd.read_pickle(path)
-    df_proc = preprocess_dqn_v1(df_raw.copy())
+    df_proc = preprocess(df_raw.copy())
 
     # Benchmark Buy & Hold (position 1.0 sur la même période prétraitée)
     bh_return_pct = ((df_proc["close"].iloc[-1] / df_proc["close"].iloc[0]) - 1.0) * 100.0
