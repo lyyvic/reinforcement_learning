@@ -3,3 +3,6 @@ numpy
 pandas
 gym-trading-env-continuous
 wandb
+stable-baselines3
+sb3-contrib
+tensorboard
