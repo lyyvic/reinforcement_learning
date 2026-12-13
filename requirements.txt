@@ -3,3 +3,4 @@ numpy
 pandas
 gym-trading-env-continuous
 wandb
+tensorboard
